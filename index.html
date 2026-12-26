@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0b0806">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Rimfire">
+<link rel="manifest" href="./manifest.webmanifest">
+<title>Rimfire</title>
+<meta name="description" content="A very hard brick breaker played down a round well. Spin the wheel and break every brick.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Rimfire">
+<meta property="og:title" content="Rimfire">
+<meta property="og:description" content="A very hard brick breaker played down a round well. Spin the wheel and break every brick.">
+<meta property="og:url" content="https://beneby15.github.io/rimfire/">
+<meta property="og:image" content="https://beneby15.github.io/rimfire/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Rimfire, a brick breaker played down a round well.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Rimfire">
+<meta name="twitter:description" content="A very hard brick breaker played down a round well. Spin the wheel and break every brick.">
+<meta name="twitter:image" content="https://beneby15.github.io/rimfire/share.jpg">
+<link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230b0806'/%3E%3Ccircle cx='16' cy='16' r='11' fill='none' stroke='%2376f556' stroke-width='3'/%3E%3Ccircle cx='16' cy='16' r='4' fill='%23ffb23e'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="./style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/"}}</script>
+</head>
+<body>
+<main id="app">
+  <canvas id="well" aria-label="The well. Turn the wheel, move the mouse or use the arrow keys to move the paddle." role="img"></canvas>
+
+  <div id="hud" hidden>
+    <div class="panel" id="lives" role="status" aria-label="Lives"></div>
+    <div class="panel" id="score" role="status" aria-label="Score"></div>
+  </div>
+  <div id="combo" aria-hidden="true"><b></b><span></span></div>
+  <p id="hint" role="status" hidden></p>
+  <div id="count" role="status" aria-live="assertive" hidden></div>
+
+  <div id="wheel" hidden>
+    <div id="ring" aria-label="Turning ring. Circle your thumb to move the paddle." role="application">
+      <svg viewBox="-100 -100 200 200" aria-hidden="true">
+        <circle r="98" class="w-rim"/>
+        <circle r="92" class="w-face"/>
+        <g id="knurl"></g>
+        <circle r="67" class="w-groove"/>
+        <circle r="46" class="w-well"/>
+        <path id="index" class="w-index" d="M93.5 -19.9A95.6 95.6 0 0 1 93.5 19.9"/>
+        <circle id="thumb" r="15" class="w-thumb" opacity="0"/>
+      </svg>
+    </div>
+    <button id="launch" type="button" aria-label="Launch ball">
+      <svg viewBox="-20 -20 40 40" aria-hidden="true"><circle r="11"/><circle r="4" class="core"/></svg>
+    </button>
+  </div>
+
+  <button id="pause" type="button" aria-label="Pause" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>
+  </button>
+
+  <div id="screen" hidden></div>
+  <noscript><p class="plain">Rimfire needs JavaScript turned on.</p></noscript>
+  <div id="safe" aria-hidden="true"></div>
+</main>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

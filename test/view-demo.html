@@ -1,0 +1,77 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Rimfire view demo</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#000}canvas{display:block;touch-action:none}</style>
+<canvas id="c"></canvas>
+<script type="importmap">{"imports":{"three":"../vendor/three/three.module.js"}}</script>
+<script type="module">
+// Standalone check for src/view.js with a fake game. Serve the repo root and open /test/view-demo.html
+// Params: t=<seconds> frozen time, cx cy rim (CSS px), state=ready, calm=1, miss=<s>, fly=<s>, combo=<n>, a=<paddle angle>, bz=<ball depth>, empty=1
+import { View } from '../src/view.js';
+const q = new URLSearchParams(location.search), num = (k, d) => q.has(k) ? +q.get(k) : d;
+const TAU = Math.PI * 2;
+
+const maps = ['rro.rrro.rr.', 'oosoooosooos', 'srrsrrsrrsrr'];
+let id = 0;
+const rings = maps.map((map, i) => ({
+  z0: 1.3 + i * .65, z1: 1.3 + i * .65 + .5, rot: i * .17, spin: [.16, .11, .07][i],
+  bricks: [...map].flatMap((k, s) => k === '.' ? [] : [{ id: id++, a0: s * TAU / 12 + .012, a1: (s + 1) * TAU / 12 - .012, kind: k, hits: k === 's' ? 2 : 1, alive: true }]),
+}));
+const game = {
+  state: q.get('state') || 'play', rings, events: [], combo: num('combo', 0), lives: 3, score: 0,
+  paddle: { a: num('a', Math.PI / 2), half: .3, v: 0 }, ball: { a: .9, z: num('bz', .6), va: 1.7, vz: 1.9, r: .06 },
+};
+// scripted brick breaks: [time, ring, index]
+const script = [[.5, 0, 1], [.9, 0, 4], [1.25, 1, 2], [1.6, 0, 5], [2.0, 1, 5], [2.3, 2, 3], [2.62, 0, 7], [2.8, 1, 8], [3.3, 2, 6], [4.1, 1, 9], [4.7, 0, 0]];
+let time = 0, si = 0;
+if (q.has('empty')) for (const r of rings) for (const b of r.bricks) b.alive = false;
+const missAt = num('miss', -1), flyAt = num('fly', -1);
+let view, flew = false;
+
+function step(dt) {
+  time += dt;
+  for (const r of game.rings) r.rot += r.spin * dt;
+  const B = game.ball, P = game.paddle;
+  if (game.state === 'play') {
+    B.a += B.va * dt; B.z += B.vz * dt;
+    if (B.z > 4 - .06) { B.z = 4 - .06; B.vz = -Math.abs(B.vz); game.events.push({ type: 'core', a: B.a }); }
+    if (B.z < 0 && B.vz < 0) { B.z = 0; B.vz = Math.abs(B.vz); game.combo = num('combo', 0); game.events.push({ type: 'paddle', a: P.a, offset: 0 }); }
+    if (!q.has('a')) P.a += (B.a - P.a) * Math.min(1, dt * 7);
+  } else if (game.state === 'ready') { B.a = P.a; B.z = 0; }
+  while (si < script.length && time >= script[si][0]) {
+    const [, ri, bi] = script[si++], r = game.rings[ri], b = r.bricks[bi];
+    if (!b || !b.alive) continue;
+    b.hits--; b.alive = b.hits > 0;
+    game.combo++;
+    game.events.push({ type: 'brick', id: b.id, ring: ri, a: r.rot + (b.a0 + b.a1) / 2, z: r.z0, kind: b.kind, combo: game.combo, points: 10 * game.combo });
+  }
+  if (missAt >= 0 && time >= missAt && time - dt < missAt) game.events.push({ type: 'miss', a: P.a, livesLeft: 2 });
+  if (flyAt >= 0 && time >= flyAt && !flew) { flew = true; game.state = 'clear'; view.flyThrough(() => { window.__flown = time; }); }
+}
+
+const size = () => {
+  const width = innerWidth, height = innerHeight;
+  view.layout({ width, height, cx: num('cx', width / 2), cy: num('cy', height / 2), rim: num('rim', Math.min(width, height) * .43), dpr: devicePixelRatio });
+};
+const t0 = performance.now();
+view = new View(document.getElementById('c'));
+view.setLevel(game); size();
+addEventListener('resize', size);
+window.__setupMs = performance.now() - t0;
+const calm = q.get('calm') === '1';
+const draw = dt => { view.frame(game, game.events, dt, calm); game.events.length = 0; };
+const stats = () => ({ calls: view.renderer.info.render.calls, tris: view.renderer.info.render.triangles, geometries: view.renderer.info.memory.geometries, textures: view.renderer.info.memory.textures });
+window.__demo = { view, game, stats, run(dt, n) { for (let i = 0; i < n; i++) { step(dt); draw(dt); } } };
+
+if (q.has('t')) {
+  const T = +q.get('t');
+  while (time < T - 1e-6) { step(1 / 60); draw(1 / 60); }
+  draw(0);
+  window.__ready = true;
+} else {
+  let last = performance.now();
+  const loop = now => { const dt = Math.min(.05, (now - last) / 1000); last = now; step(dt); draw(dt); window.__ready = true; requestAnimationFrame(loop); };
+  requestAnimationFrame(loop);
+}
+</script>
