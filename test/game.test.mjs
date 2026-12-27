@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { Game, STEP, DEPTH, TAU } from '../src/game.js';
 import { LEVELS } from '../src/levels.js';
-import { play, rng, SKILLS, STYLES } from './bot.mjs';
+import { play, playRun, rng, SKILLS, STYLES } from './bot.mjs';
 
 const DEG = Math.PI / 180;
 let passed = 0, failed = 0;
@@ -61,6 +61,50 @@ test('level 1 matches the contract', () => {
   assert.equal(new Game(l).speed, 3.0);
 });
 
+test('every level has a valid map and layout', () => {
+  assert.equal(LEVELS.length, 3);
+  assert.equal(new Set(LEVELS.map((l) => l.name)).size, 3);
+  let speed = 0;
+  for (const l of LEVELS) {
+    const g = new Game(l);
+    assert.ok(g.startSpeed > speed, 'each level starts faster');
+    speed = g.startSpeed;
+    assert.ok(g.par > 0);
+    let z = 1.1;
+    for (const r of l.rings) {
+      assert.equal(r.map.length, r.slots);
+      assert.match(r.map, /^[ros.]+$/, 'single-hit only before level 6');
+      assert.ok(r.spin > 0, 'all turn the same way before level 11');
+      assert.ok(r.z0 >= z - 1e-9 && r.z1 > r.z0 && r.z1 <= 3.3 + 1e-9);
+      z = r.z1 + 2 * g.ball.r + 0.02;           // no room to pinch the ball between rings
+    }
+  }
+});
+
+test('lives and score carry over; a level keeps its own speed and par', () => {
+  const next = new Game(LEVELS[1], { lives: 2, score: 500 });
+  assert.deepEqual([next.lives, next.score, next.speed, next.par], [2, 500, 3.15, 70]);
+  next.step(press);
+  next.speed = 4.4;
+  inFlight(next, { a: next.paddle.a + Math.PI, z: 0.01, va: 0, vz: -4.4 });
+  until(next, 'miss');
+  assert.equal(next.speed, 3.15);
+  assert.equal(next.lives, 1);
+  assert.equal(next.score, 500);
+
+  const last = new Game(level({ map: 'r...........' }), { lives: 1, score: 900 });
+  assert.deepEqual([last.speed, last.par], [3.0, 60]);
+  last.par = 70;
+  last.time = 65;
+  last.hitBrick(last.rings[0].bricks[0], 0);
+  assert.equal(last.score, 900 + 10 + 50);
+
+  const run = playRun(1000, SKILLS.perfect);
+  assert.equal(run.cleared, 3);
+  const first = play(1000, SKILLS.perfect);
+  assert.ok(run.score > first.score);
+});
+
 test('determinism: same inputs give identical state', () => {
   const sim = () => {
     const g = new Game(LEVELS[0]), rand = rng(7), log = [];
@@ -117,10 +161,12 @@ test('paddle.v is smooth: 60 Hz pointer jumps bend like continuous motion', () =
   }
 });
 
-test('aiming pays: the aimer scores at least twice the safe catcher', () => {
-  const median = (style) => Array.from({ length: 40 }, (_, i) => play(1000 + i, style).score).sort((a, b) => a - b)[20];
-  const aimer = median(STYLES.aimer), safe = median(STYLES.safe);
-  assert.ok(aimer >= 2 * safe, `${aimer} vs ${safe}`);
+test('aiming pays on every level: the aimer scores at least twice the safe catcher', () => {
+  for (const l of LEVELS) {
+    const median = (style) => Array.from({ length: 80 }, (_, i) => play(1000 + i, style, { level: l }).score).sort((x, y) => x - y)[40];
+    const aimer = median(STYLES.aimer), safe = median(STYLES.safe);
+    assert.ok(aimer >= 2 * safe, `${l.name}: ${aimer} vs ${safe}`);
+  }
 });
 
 test('clear bonus', () => {
@@ -245,8 +291,8 @@ test('the stall nudge changes the angle deterministically and keeps the speed', 
 
 test('long bot games: invariants hold on every step', () => {
   let n = 0;
-  for (const skill of Object.values(SKILLS)) for (let seed = 0; seed < 15; seed++) {
-    const r = play(seed, skill, { onStep: (g) => { invariants(g); n++; } });
+  for (const l of LEVELS) for (const skill of Object.values(SKILLS)) for (let seed = 0; seed < 12; seed++) {
+    const r = play(seed, skill, { level: l, onStep: (g) => { invariants(g); n++; } });
     assert.ok(r.time < 300, 'game never finished');
   }
   assert.ok(n > 500000);

@@ -16,8 +16,10 @@ export function loadSettings() {
   return out;
 }
 export function saveSettings(s) { try { localStorage.setItem('rimfire.settings', JSON.stringify(s)); } catch {} }
-export function loadBest() { try { return Math.max(0, Number(localStorage.getItem('rimfire.best')) || 0); } catch { return 0; } }
-export function saveBest(v) { try { localStorage.setItem('rimfire.best', String(v)); } catch {} }
+// Best score of a whole run. (The one-level version used another key; the two don't compare.)
+const BEST = 'rimfire.best.run';
+export function loadBest() { try { return Math.max(0, Number(localStorage.getItem(BEST)) || 0); } catch { return 0; } }
+export function saveBest(v) { try { localStorage.setItem(BEST, String(v)); } catch {} }
 
 // Seven segment digits, drawn as six sided bars in a 10 x 18 cell.
 const H = y => `M1.6 ${y}l1.2-1.2h4.4l1.2 1.2-1.2 1.2H2.8z`;
@@ -36,7 +38,7 @@ export class UI {
   constructor() {
     this.app = $('app'); this.screen = $('screen'); this.hud = $('hud'); this.lives = $('lives'); this.score = $('score');
     this.combo = $('combo'); this.hint = $('hint'); this.count = $('count'); this.wheel = $('wheel'); this.ring = $('ring');
-    this.button = $('launch'); this.pauseBtn = $('pause'); this.canvas = $('well');
+    this.button = $('launch'); this.pauseBtn = $('pause'); this.canvas = $('well'); this.level = $('level'); this.banner = $('banner');
     this.knurl = $('knurl'); this.index = $('index'); this.thumb = $('thumb'); this.safe = $('safe');
     this.current = null;
     this.keyboard = false;       // only show focus on screens when keys are in use
@@ -118,6 +120,10 @@ export class UI {
     const g = this.geo = { width: W, height: Ht, cx, cy, rim, dpr: Math.min(devicePixelRatio || 1, 2), touch, landscape, wheel: D ? { x: wx, y: wy, d: D } : null, hud: { lives, score } };
     const box = (el, b) => Object.assign(el.style, { left: b.x + 'px', top: b.y + 'px', width: b.w + 'px', height: b.h + 'px' });
     box(this.lives, lives); box(this.score, score);
+    // level number: the top corner the pause button isn't in
+    const vw = rim >= 300 ? 100 : 72, vh = vw * 28 / 72, pauseSide = touch ? right : true;
+    box(this.level, { x: pauseSide ? sL + 8 : W - sR - 8 - vw, y: sT + 8, w: vw, h: vh });
+    Object.assign(this.banner.style, { left: cx + 'px', top: cy + 'px', fontSize: clamp(rim * 0.17, 28, 60) + 'px' });
     if (D) box(this.wheel, { x: wx - D / 2, y: wy - D / 2, w: D, h: D });
     const pauseRight = touch ? right : true;
     Object.assign(this.pauseBtn.style, { left: (pauseRight ? W - sR - 8 - B : sL + 8) + 'px', top: (sT + 8) + 'px' });
@@ -132,8 +138,13 @@ export class UI {
     return g;
   }
 
-  setStats(score, lives) {
+  setStats(score, lives, level) {
     const s = this.shown;
+    if (s.level !== level) {
+      s.level = level;
+      this.level.setAttribute('aria-label', 'Level ' + level);
+      this.level.innerHTML = `<svg viewBox="0 0 72 28" aria-hidden="true"><path class="plate" d="M7 1H71V21L65 27H1V7z"/><text x="36" y="19" text-anchor="middle">Level ${level}</text></svg>`;
+    }
     if (s.score !== score) {
       s.score = score;
       this.score.setAttribute('aria-label', 'Score ' + score);
@@ -165,6 +176,12 @@ export class UI {
     this.hint.hidden = !text;
     this.hint.textContent = text || '';
   }
+  setBanner(title, note) {
+    this.banner.hidden = !title;
+    if (!title) return;
+    this.banner.firstElementChild.textContent = title;
+    this.banner.lastElementChild.textContent = note;
+  }
   setCount(n) { this.count.hidden = !n; this.count.textContent = n || ''; }
 
   drawWheel(spin, paddle, thumb) {
@@ -179,9 +196,10 @@ export class UI {
     }
   }
 
-  show({ playing, touch }) {
+  show({ playing, touch, flying = false }) {
     this.hud.hidden = !playing;
-    this.pauseBtn.hidden = !playing;
+    this.hud.classList.toggle('away', flying);
+    this.pauseBtn.hidden = !(playing || flying);
     this.wheel.hidden = !(playing && touch);
   }
 
@@ -205,7 +223,7 @@ export class UI {
   paused(actions) {
     this.open('pause', `<h2>Paused</h2><div class="actions">
       <button class="btn primary" type="button" data-do="resume" data-first>Resume</button>
-      <button class="btn" type="button" data-do="restart">Restart</button>
+      <button class="btn" type="button" data-do="restart">Restart run</button>
       <button class="btn" type="button" data-do="settings">Settings</button></div>`, { label: 'Paused', wide: true });
     this.on(actions);
   }
@@ -234,12 +252,12 @@ export class UI {
   }
   cleared(d, again) {
     const time = `${Math.floor(d.time / 60)}:${String(Math.floor(d.time % 60)).padStart(2, '0')}`;
-    this.result('clear', 'Level cleared', d.score, d.newBest ? '<p class="badge">New best score</p>' : `<p class="sub">Best score ${d.best}</p>`,
-      [['Clear bonus', d.bonus], ['Best combo', 'x' + d.bestCombo], ['Time', time]], again);
+    this.result('clear', 'All levels cleared', d.score, d.newBest ? '<p class="badge">New best score</p>' : `<p class="sub">Best score ${d.best}</p>`,
+      [['Best combo', 'x' + d.bestCombo], ['Total time', time], ['Lives left', d.lives], ['Last bonus', d.bonus]], again);
   }
   over(d, again) {
     this.result('over', 'Game over', d.score, d.newBest ? '<p class="badge">New best score</p>' : '',
-      [['Best combo', 'x' + d.bestCombo], ['Bricks left', d.left], ['Best score', d.best]], again);
+      [['Level reached', d.level], ['Best combo', 'x' + d.bestCombo], ['Bricks left', d.left], ['Best score', d.best]], again);
   }
   noWebGL() {
     this.show({ playing: false });

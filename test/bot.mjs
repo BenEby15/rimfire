@@ -76,9 +76,9 @@ export function chooseOffset(arrival, count, limit, rand) {
   return best[Math.floor(rand() * best.length)];
 }
 
-export function play(seed, skill, { maxSeconds = 400, onStep } = {}) {
+export function play(seed, skill, { level = LEVELS[0], lives = 3, score = 0, maxSeconds = 400, onStep } = {}) {
   const rand = rng(seed);
-  const game = new Game(LEVELS[0]);
+  const game = new Game(level, { lives, score });
   // Each seed also starts the wall at a different rotation.
   const phase = rand() * TAU;
   for (const ring of game.rings) ring.rot = phase;
@@ -115,7 +115,19 @@ export function play(seed, skill, { maxSeconds = 400, onStep } = {}) {
       pending = null;
     }
   }
-  return { cleared: game.state === 'clear', time: game.time, score: game.score, bestCombo: game.bestCombo, paddleHits, livesLost: 3 - game.lives };
+  return { cleared: game.state === 'clear', time: game.time, score: game.score, bestCombo: game.bestCombo, paddleHits, lives: game.lives, livesLost: lives - game.lives };
+}
+
+// All levels in order; lives and score carry over.
+export function playRun(seed, skill, { onStep } = {}) {
+  let lives = 3, score = 0, reached = 0;
+  for (const [i, level] of LEVELS.entries()) {
+    const r = play(seed + i * 100003, skill, { level, lives, score, onStep });
+    ({ lives, score } = r);
+    if (!r.cleared) break;
+    reached = i + 1;
+  }
+  return { cleared: reached, lives, score };
 }
 
 const median = (list) => {
@@ -126,36 +138,33 @@ const median = (list) => {
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const runs = Number(process.argv[2] ?? 200);
-  const table = {};
-  for (const [name, skill] of Object.entries(SKILLS)) {
-    const r = Array.from({ length: runs }, (_, i) => play(1000 + i, skill));
-    const won = r.filter((x) => x.cleared);
-    const pct = (n) => `${Math.round((100 * n) / runs)}%`;
-    table[name] = {
-      'clear rate': pct(won.length),
-      'median clear s': Number(median(won.map((x) => x.time)).toFixed(1)),
-      'median score': median(r.map((x) => x.score)),
-      'median best combo': median(r.map((x) => x.bestCombo)),
-      'max combo': Math.max(...r.map((x) => x.bestCombo)),
-      'runs combo>=5': pct(r.filter((x) => x.bestCombo >= 5).length),
-      'median paddle hits': median(r.map((x) => x.paddleHits)),
-      'mean lives lost': Number((r.reduce((n, x) => n + x.livesLost, 0) / runs).toFixed(2)),
-    };
-  }
-  console.table(table);
+  const pct = (n, of) => `${Math.round((100 * n) / of)}%`;
+  const row = (r, n) => ({
+    'clear rate': pct(r.filter((x) => x.cleared).length, n),
+    'median clear s': Number(median(r.filter((x) => x.cleared).map((x) => x.time)).toFixed(1)),
+    'median score': median(r.map((x) => x.score)),
+    'median best combo': median(r.map((x) => x.bestCombo)),
+    'max combo': Math.max(...r.map((x) => x.bestCombo)),
+    'median paddle hits': median(r.map((x) => x.paddleHits)),
+    'mean lives lost': Number((r.reduce((t, x) => t + x.livesLost, 0) / n).toFixed(2)),
+  });
+  const batch = (n, skill, level) => Array.from({ length: n }, (_, i) => play(1000 + i, skill, { level }));
 
-  const n = Math.min(runs, 100);
-  const styles = {};
-  for (const [name, style] of Object.entries(STYLES)) {
-    const r = Array.from({ length: n }, (_, i) => play(1000 + i, style));
-    styles[name] = {
-      'clear rate': `${Math.round((100 * r.filter((x) => x.cleared).length) / n)}%`,
-      'median clear s': Number(median(r.filter((x) => x.cleared).map((x) => x.time)).toFixed(1)),
-      'median score': median(r.map((x) => x.score)),
-      'median best combo': median(r.map((x) => x.bestCombo)),
-      'max combo': Math.max(...r.map((x) => x.bestCombo)),
-      'median paddle hits': median(r.map((x) => x.paddleHits)),
-    };
+  for (const level of LEVELS) {
+    console.log(`\n${level.name}`);
+    const table = {};
+    for (const [name, skill] of Object.entries(SKILLS)) table[name] = row(batch(runs, skill, level), runs);
+    const n = Math.min(runs, 100);
+    for (const [name, style] of Object.entries(STYLES)) table[name] = row(batch(n, style, level), n);
+    console.table(table);
   }
-  console.table(styles);
+
+  console.log('\nFull run, lives carry over');
+  const full = {};
+  for (const [name, skill] of Object.entries(SKILLS)) {
+    const r = Array.from({ length: runs }, (_, i) => playRun(1000 + i, skill));
+    const past = (k) => pct(r.filter((x) => x.cleared >= k).length, runs);
+    full[name] = { ...Object.fromEntries(LEVELS.map((_, i) => [`cleared L${i + 1}`, past(i + 1)])), 'median score': median(r.map((x) => x.score)) };
+  }
+  console.table(full);
 }

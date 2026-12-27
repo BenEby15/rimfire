@@ -34,6 +34,14 @@ body {
 .panel .seg { fill: var(--gold-hot); }
 .panel .seg.off { fill: #2b2318; }
 .panel .heart { fill: var(--red); }
+.panel text { fill: var(--ink); font: 700 14px 'Archivo', system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+/* out of sight during the flight down, but still in place */
+#hud.away { opacity: 0; }
+
+#banner { position: absolute; transform: translate(-50%, -50%); text-align: center; white-space: nowrap; pointer-events: none; line-height: 1.2; }
+#banner b, #banner span { display: block; paint-order: stroke fill; -webkit-text-stroke: 5px #1a0a00; text-shadow: 0 0 8px #000, 0 0 20px #000; }
+#banner b { font-weight: 900; font-stretch: 125%; text-transform: uppercase; color: #fff; }
+#banner span { font-weight: 800; font-size: max(17px, .42em); color: var(--gold-hot); font-variant-numeric: tabular-nums; }
 
 #combo { position: absolute; transform: translate(-50%, -50%); text-align: center; pointer-events: none; opacity: 0; transition: opacity .45s; font-variant-numeric: tabular-nums; white-space: nowrap; line-height: 1; }
 #combo.on { opacity: .95; transition: opacity .06s; }

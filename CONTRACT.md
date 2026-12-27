@@ -3,8 +3,8 @@
 Rimfire is a very hard brick breaker played down a round well, inspired by the 2006 iPod game Vortex.
 All art, sound and text are original. Plain ES modules, no build step, no network requests, no downloads. Three.js is in vendor/three.
 
-Stage 1 is ONE level that feels great: wheel, paddle, ball, combos, one well, 3 lives, clear screen, game-over screen.
-No power-ups, no leaderboard, no other levels yet. Do not build placeholders for them.
+Three levels so far, played as one run: lives and score carry over, clearing a level flies straight into the next, and Play again starts from level 1.
+No power-ups or leaderboard yet. Do not build placeholders for them. `?level=2` starts on that level for testing and never saves a best score.
 
 ## The model: Breakout wrapped around a cylinder
 Everything lives on the inside wall of a well of radius 1. Two coordinates:
@@ -39,11 +39,11 @@ Rules:
 - The ball bounces off the core at z=DEPTH and off bricks (top, bottom and sides, in the ring's rotating frame, corners handled). It never gets stuck, never passes through bricks. |vz| is always at least 0.35 * speed.
 - Speed starts at 3.0 units/s, rises 1.5% per paddle hit and slowly with time, capped at 5.2. After a miss it drops back to the start speed.
 - Score: nth brick since the last paddle touch is worth 10*n. Paddle touch, miss or launch resets combo to 0.
-- Clear bonus: max(0, 60 - floor(time)) * 10.
+- Clear bonus: max(0, par - floor(time)) * 10. par is 60 unless the level sets its own.
 - Miss: ball passes z < -0.35. lives -= 1. If any left, state 'ready' with the ball on the paddle, otherwise 'over'.
 
 ## src/levels.js
-`export const LEVELS = [ { name, rings: [{ z0, z1, spin, slots, map }] } ]`. `map` is a string of length `slots`: r red, o orange, s silver, . gap; upper case takes two hits.
+`export const LEVELS = [ { name, speed?, par?, rings: [{ z0, z1, spin, slots, map }] } ]`. `map` is a string of length `slots`: r red, o orange, s silver, . gap; upper case takes two hits.
 Level 1: three rings of 12 slots between z=1.3 and z=3.1, neighbouring rings turning slowly in the same direction at slightly different speeds, about 33 bricks, front ring has a few gaps so a good player can sneak the ball behind the wall for a combo. There must be open space between the last ring and the core.
 
 ## src/view.js (Three.js)

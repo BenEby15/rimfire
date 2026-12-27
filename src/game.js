@@ -8,7 +8,8 @@ export const DEPTH = 4;
 const BALL_R = 0.06;
 const PADDLE_HALF = 0.30;
 const PADDLE_MAX_V = 16;
-const SPEED_START = 3.0;
+const SPEED_START = 3.0;      // a level may set its own `speed`
+const PAR_SECONDS = 60;       // a level may set its own `par`
 const SPEED_MAX = 5.2;
 const SPEED_PER_HIT = 1.015;
 const SPEED_PER_SECOND = 0.008;
@@ -61,7 +62,9 @@ export class Game {
     this.score = score;
     this.combo = 0;
     this.bestCombo = 0;
-    this.speed = SPEED_START;
+    this.startSpeed = level.speed ?? SPEED_START;
+    this.par = level.par ?? PAR_SECONDS;
+    this.speed = this.startSpeed;
     this.paddle = { a: Math.PI / 2, half: PADDLE_HALF, v: 0 };
     this.ball = { a: Math.PI / 2, z: BALL_R, va: 0, vz: 0, r: BALL_R };
     this.events = [];
@@ -267,7 +270,7 @@ export class Game {
     }
     this.events.push({ type: 'brick', id: brick.id, ring: ringIndex, a: this.ball.a, z: this.ball.z, kind: brick.kind, combo: this.combo, points });
     if (this.remaining === 0) {
-      const bonus = Math.max(0, 60 - Math.floor(this.time)) * 10;
+      const bonus = Math.max(0, this.par - Math.floor(this.time)) * 10;
       this.score += bonus;
       this.state = 'clear';
       this.events.push({ type: 'clear', bonus });
@@ -288,7 +291,7 @@ export class Game {
     this.lives -= 1;
     this.combo = 0;
     this.idle = 0;
-    this.speed = SPEED_START;
+    this.speed = this.startSpeed;
     this.events.push({ type: 'miss', a: this.ball.a, livesLeft: this.lives });
     if (this.lives > 0) {
       this.state = 'ready';

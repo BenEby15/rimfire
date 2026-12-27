@@ -51,6 +51,8 @@ const look = page => page.evaluate(() => {
   return {
     state: g.state, mode: __rf.mode, combo: g.combo, score: g.score, z: b.z, vz: b.vz,
     left: g.rings.reduce((n, r) => n + r.bricks.filter(k => k.alive).length, 0),
+    total: g.rings.reduce((n, r) => n + r.bricks.length, 0),
+    level: __rf.level,
     want: t + d - 2 * Math.PI * Math.round(d / (2 * Math.PI)),
     target: __rf.input.target, gain: __rf.input.settings.gain, wheel: __rf.ui.geo.wheel,
   };
@@ -84,55 +86,67 @@ async function playUntil(p, done, options, seconds = 240) {
 }
 const midWell = s => s.state === 'play' && s.z > 0.55 && s.z < 1.15;
 
-// Landscape tablet: title, ready, play, a big combo, clear, game over.
+// Portrait tablet and phone, in play, alongside the landscape run.
+const others = Promise.all([['portrait.png', 834, 1194], ['phone.png', 402, 874]].map(async ([name, w, h]) => {
+  const p = await open(w, h);
+  await p.page.tap('[data-do=play]');
+  await playUntil(p, s => midWell(s) && s.total - s.left >= 7);
+  await p.page.screenshot({ path: file(name) });
+  await p.context.close();
+}));
+
+// Landscape tablet: title, ready, a whole run through every level, then a game over.
 let p = await open(1194, 834);
 await p.page.screenshot({ path: file('start.png') });
 await p.page.tap('[data-do=play]');
 await wait(500);
 await p.page.screenshot({ path: file('ready.png') });
 
-let gotPlay = false, combo = 0, lastLeft = 33;
-for (let round = 0; round < 4; round++) {
-  await playUntil(p, async s => {
+// One whole run, level after level. A lost run starts again from level 1.
+const taken = new Set();
+async function once(name) {
+  if (taken.has(name)) return;
+  await p.page.screenshot({ path: file(name) });
+  taken.add(name);
+}
+let combo = 0, lastLeft = Infinity, cleared = false;
+for (let attempt = 0; attempt < 8 && !cleared; attempt++) {
+  const end = await playUntil(p, async s => {
     const broke = s.left < lastLeft;
     lastLeft = s.left;
-    if (!gotPlay && midWell(s) && s.left <= 27 && s.left >= 16 && s.combo < 2) {
-      await p.page.screenshot({ path: file('play.png') });
-      gotPlay = true;
-    }
+    if (s.level === 1 && midWell(s) && s.total - s.left >= 6 && s.combo < 2) await once('play.png');
     if (broke && s.combo >= 5 && s.combo > combo) {
       await p.page.screenshot({ path: file('combo-new.png') });
       renameSync(file('combo-new.png'), file('combo.png'));
       combo = s.combo;
     }
+    // ready on level 2, once the "Level 2" message has gone
+    if (s.level === 2 && s.state === 'ready' && s.mode === 'play' && !taken.has('level2-ready.png')) {
+      await lift(p);
+      await p.page.waitForSelector('#hint:not([hidden])');
+      await wait(300);
+      await once('level2-ready.png');
+    }
+    if (s.level > 1 && midWell(s) && s.total - s.left >= 6) await once(`level${s.level}-play.png`);
     return s.mode === 'result';
-  });
-  if (combo >= 5 && gotPlay) break;
+  }, {}, 600);
   await lift(p);
-  await p.page.tap('[data-do=again]');
-  lastLeft = 33;
+  cleared = end.state === 'clear';
+  if (!cleared) { console.log('lost on level', end.level, '- trying again'); await p.page.tap('[data-do=again]'); lastLeft = Infinity; }
 }
-await lift(p);
 await wait(500);
-await p.page.screenshot({ path: file('clear.png') });
-console.log('clear', JSON.stringify(await look(p.page).then(s => ({ state: s.state, score: s.score }))), 'combo shot x' + combo, 'play shot', gotPlay);
+if (cleared) await p.page.screenshot({ path: file('all-clear.png') });
+console.log('all levels cleared:', cleared, 'best combo shot x' + combo, [...taken].join(' '));
 
 await p.page.tap('[data-do=again]');
-await playUntil(p, s => s.left <= 24);
+await playUntil(p, s => s.total - s.left >= 8);
 await playUntil(p, s => s.mode === 'result', { miss: true });
 await lift(p);
 await wait(500);
 await p.page.screenshot({ path: file('over.png') });
 await p.context.close();
 
-// Portrait tablet and phone, in play.
-for (const [name, w, h] of [['portrait.png', 834, 1194], ['phone.png', 402, 874]]) {
-  p = await open(w, h);
-  await p.page.tap('[data-do=play]');
-  await playUntil(p, s => midWell(s) && s.left <= 26);
-  await p.page.screenshot({ path: file(name) });
-  await p.context.close();
-}
+await others;
 
 await browser.close();
 server?.kill();
